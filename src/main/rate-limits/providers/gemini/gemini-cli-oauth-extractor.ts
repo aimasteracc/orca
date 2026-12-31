@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import { access, readdir, readFile, realpath } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { homedir } from 'node:os'
@@ -19,13 +19,17 @@ async function fileExists(filePath: string): Promise<boolean> {
 const OAUTH2_SUBPATH = path.join('dist', 'src', 'code_assist', 'oauth2.js')
 
 async function resolveGeminiBinary(): Promise<string | null> {
-  const [lookup, args] =
-    process.platform === 'win32'
-      ? [windowsSystem32Binary('where.exe'), ['gemini']]
-      : ['which', ['gemini']]
+  if (process.platform === 'win32') {
+    // Search PATH/PATHEXT in-process: endpoint privilege managers can block where.exe.
+    try {
+      return await resolveCommandOnLocalPath('gemini')
+    } catch {
+      return null
+    }
+  }
   try {
     // Shell execution defeats Windows console hiding; use execFile (#14543, #10488).
-    const { stdout } = await execFileAsync(lookup, args, {
+    const { stdout } = await execFileAsync('which', ['gemini'], {
       encoding: 'utf-8',
       windowsHide: true
     })

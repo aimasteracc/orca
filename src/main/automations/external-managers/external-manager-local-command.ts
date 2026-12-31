@@ -1,6 +1,5 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
-import { getSystem32ExePath } from '../../windows/windows-command-paths'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { describeExternalManagerFailure } from './external-automation-manager-cache'
 
@@ -34,9 +33,17 @@ export async function isExternalAutomationCommandOnPath(
   command: string,
   signal: AbortSignal
 ): Promise<boolean> {
-  const finder = process.platform === 'win32' ? getSystem32ExePath('where.exe') : 'which'
+  if (process.platform === 'win32') {
+    // Search PATH/PATHEXT in-process: endpoint privilege managers can block where.exe,
+    // and a blocked spawn can stall the main process until the block dialog is dismissed.
+    try {
+      return (await resolveCommandOnLocalPath(command)) !== null
+    } catch {
+      return false
+    }
+  }
   try {
-    await runLocalProviderCommand(finder, [command], {
+    await runLocalProviderCommand('which', [command], {
       signal,
       timeoutMs: LOCAL_COMMAND_LOOKUP_TIMEOUT_MS,
       timeoutMessage: `Command lookup timed out after ${LOCAL_COMMAND_LOOKUP_TIMEOUT_MS}ms.`
